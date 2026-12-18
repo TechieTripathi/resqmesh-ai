@@ -7,6 +7,8 @@ Citizens send photos, videos, voice notes and texts in Hindi, English or Hinglis
 specialised agents, groups duplicate reports, scores severity with an explanation, recommends rescue resources, and
 writes bilingual situation reports. A human operator verifies everything. **Nothing is dispatched automatically.**
 
+**Live demo:** https://resqmesh-219974897250.asia-south1.run.app (Cloud Run, Gemini via Vertex AI)
+
 > The bundled dataset is a **SIMULATED** flood exercise in Patna, Bihar. Every simulated record is labelled SIM in the UI and API.
 
 ## Architecture
@@ -87,9 +89,12 @@ With a key configured, press **Run Gemini on all reports** to re-analyse everyth
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | (none) | Gemini API key. Without it every agent uses its rule-based fallback. |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Model for extraction and sitreps. |
-| `GEMINI_FALLBACK_MODELS` | `gemini-flash-latest,gemini-2.0-flash` | Tried if the model above returns 404 for your key. |
+| `GEMINI_API_KEY` | (none) | Gemini API key (Google AI Studio). Without it or Vertex, every agent uses its rule-based fallback. |
+| `GOOGLE_GENAI_USE_VERTEXAI` | `false` | `true` = call Gemini through Vertex AI with the runtime service account (no key). |
+| `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_LOCATION` | (none) / `global` | Vertex AI project and endpoint for generation. |
+| `GEMINI_EMBED_LOCATION` | `us-central1` | Vertex AI region for embeddings (not served on `global`). |
+| `GEMINI_MODEL` | `gemini-3.5-flash` | Model for extraction and sitreps. |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3-flash-preview,gemini-3.1-flash-lite,gemini-2.5-flash` | Tried in order if the model above returns 404. |
 | `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | Multilingual embeddings for duplicate detection. |
 | `DATABASE_PATH` | `backend/data/resqmesh.db` | SQLite file. |
 | `UPLOAD_DIR` | `backend/data/uploads` | Uploaded evidence files. |
@@ -119,6 +124,20 @@ curl -F text="Water at our door" -F file=@flood.jpg -F lat=25.61 -F lng=85.14 lo
 ```
 
 ## Deploy to Google Cloud Run
+
+**Option A: Vertex AI (no API key; this is how the live demo runs).** The Cloud Run service account needs
+Vertex AI access (`roles/aiplatform.user`, or Editor on the default compute account).
+
+```bash
+gcloud run deploy resqmesh --source . --region asia-south1 \
+  --set-env-vars GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=$PROJECT,GOOGLE_CLOUD_LOCATION=global,GEMINI_EMBED_LOCATION=us-central1 \
+  --memory 1Gi --cpu 1 --min-instances 1 --max-instances 1 --no-cpu-throttling --timeout 300 \
+  --allow-unauthenticated
+# then analyse the seeded data with Gemini:
+curl -X POST "https://<service-url>/api/reanalyze?use_ai=true"
+```
+
+**Option B: Gemini API key from Secret Manager.**
 
 ```bash
 PROJECT=your-project REGION=asia-south1

@@ -23,11 +23,17 @@ def _bool(name: str, default: bool) -> bool:
 
 class Settings:
     gemini_api_key: str | None = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or None
-    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    # Vertex AI mode: no API key; uses the runtime service account (Cloud Run) or local ADC.
+    use_vertex: bool = _bool("GOOGLE_GENAI_USE_VERTEXAI", False)
+    gcp_project: str | None = os.getenv("GOOGLE_CLOUD_PROJECT") or None
+    gcp_location: str = os.getenv("GOOGLE_CLOUD_LOCATION", "global")
+    # Embedding models are regional on Vertex AI (not on the global endpoint).
+    gcp_embed_location: str = os.getenv("GEMINI_EMBED_LOCATION", "us-central1")
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
     # Tried in order if the configured model is unavailable (404) for this key.
     gemini_fallback_models: list[str] = [
         m.strip()
-        for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-flash-latest,gemini-2.0-flash").split(",")
+        for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3-flash-preview,gemini-3.1-flash-lite,gemini-2.5-flash").split(",")
         if m.strip()
     ]
     gemini_embed_model: str = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001")

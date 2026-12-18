@@ -32,6 +32,7 @@ class _State:
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.client = None
+        self.embed_client = None
         self.active_model = settings.gemini_model
         self.calls = 0
         self.failures = 0
@@ -44,22 +45,40 @@ _state = _State()
 
 
 def is_configured() -> bool:
-    return bool(settings.gemini_api_key)
+    return bool(settings.gemini_api_key) or (settings.use_vertex and bool(settings.gcp_project))
 
 
 def _client():
     if not is_configured():
-        raise GeminiError("GEMINI_API_KEY is not set")
+        raise GeminiError("Gemini not configured: set GEMINI_API_KEY or GOOGLE_GENAI_USE_VERTEXAI + GOOGLE_CLOUD_PROJECT")
     with _state.lock:
         if _state.client is None:
             from google import genai
             from google.genai import types
 
-            _state.client = genai.Client(
-                api_key=settings.gemini_api_key,
+            http = types.HttpOptions(timeout=int(settings.gemini_timeout_s * 1000))
+            if settings.use_vertex and settings.gcp_project:
+                _state.client = genai.Client(vertexai=True, project=settings.gcp_project,
+                                             location=settings.gcp_location, http_options=http)
+            else:
+                _state.client = genai.Client(api_key=settings.gemini_api_key, http_options=http)
+        return _state.client
+
+
+def _embed_client():
+    """Vertex AI serves embeddings from a regional endpoint; the Gemini API uses the same client."""
+    if not (settings.use_vertex and settings.gcp_project):
+        return _client()
+    with _state.lock:
+        if _state.embed_client is None:
+            from google import genai
+            from google.genai import types
+
+            _state.embed_client = genai.Client(
+                vertexai=True, project=settings.gcp_project, location=settings.gcp_embed_location,
                 http_options=types.HttpOptions(timeout=int(settings.gemini_timeout_s * 1000)),
             )
-        return _state.client
+        return _state.embed_client
 
 
 def status() -> dict[str, Any]:
@@ -78,6 +97,7 @@ def status() -> dict[str, Any]:
         "mode": mode,
         "model": _state.active_model,
         "embed_model": settings.gemini_embed_model,
+        "backend": "vertex-ai" if (settings.use_vertex and settings.gcp_project) else "gemini-api",
         "calls": _state.calls,
         "failures": _state.failures,
         "last_error": _state.last_error,
@@ -163,7 +183,7 @@ def embed(texts: list[str]) -> list[list[float]]:
     """Return one embedding vector per text (multilingual, good for Hindi/English matching)."""
     from google.genai import types
 
-    client = _client()
+    client = _embed_client()
     last_err: Exception | None = None
     for attempt in range(2):
         try:

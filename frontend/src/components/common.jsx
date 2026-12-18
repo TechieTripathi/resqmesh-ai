@@ -46,8 +46,10 @@ export function Markdown({ text }) {
     if (/^[-*•]\s+/.test(t)) { list.push(<li key={i}>{inline(t.replace(/^[-*•]\s+/, ""), i)}</li>); return; }
     if (/^\d+\.\s+/.test(t) && !t.startsWith("#")) { list.push(<li key={i}>{inline(t.replace(/^\d+\.\s+/, ""), i)}</li>); return; }
     flush();
-    if (t.startsWith("### ")) out.push(<h3 key={i}>{inline(t.slice(4), i)}</h3>);
-    else if (t.startsWith("## ") || t.startsWith("# ")) out.push(<h2 key={i}>{inline(t.replace(/^#+\s/, ""), i)}</h2>);
+    const h = t.match(/^(#{1,6})\s+(.*)$/);
+    if (h && h[1].length >= 3) out.push(<h3 key={i}>{inline(h[2], i)}</h3>);
+    else if (h) out.push(<h2 key={i}>{inline(h[2], i)}</h2>);
+    else if (/^(-{3,}|\*{3,})$/.test(t)) out.push(<hr key={i} style={{ border: 0, borderTop: "1px solid var(--line)" }} />);
     else if (t) out.push(<p key={i}>{inline(t, i)}</p>);
   });
   flush();
